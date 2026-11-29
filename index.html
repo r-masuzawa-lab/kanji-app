@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>幹事の立替・回収トラッカー（Supabase同期）</title>
+  <title>幹事の立替・回収トラッカー（Supabase同期・認証対応）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,296 +20,355 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- ヘッダー -->
-  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-sm">
-    <div class="max-w-5xl mx-auto px-4 min-h-[3.5rem] py-2 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-bold text-slate-950 text-sm shrink-0">
+  <!-- ==================== ログイン画面（未ログイン時に表示） ==================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-slate-100">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center font-bold text-slate-950 text-lg shrink-0">
           ¥
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base tracking-tight leading-none">幹事の立替回収トラッカー</h1>
-            <span id="sync-status-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-              ローカル保存モード
-            </span>
-          </div>
-          <p class="text-[11px] text-slate-400 mt-0.5">イベント別請求・決済方法・未払い一元管理</p>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button onclick="pullFromCloud(true)" title="クラウドから最新データを再取得" class="text-xs bg-slate-800 hover:bg-slate-700 text-emerald-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-          🔄 同期
-        </button>
-        <button onclick="exportBackup()" title="現在のデータをJSONファイルに保存" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-          💾 書き出し
-        </button>
-        <label title="保存したバックアップファイルを読み込み" class="cursor-pointer text-xs bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-          📂 読み込み
-          <input type="file" id="import-file-input" accept=".json" onchange="importBackup(event)" class="hidden" />
-        </label>
-        <button onclick="clearAllData()" class="text-xs bg-slate-800 hover:bg-rose-900/60 text-rose-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-          全消去
-        </button>
-        <button onclick="resetSampleData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-          サンプル復元
-        </button>
-      </div>
-    </div>
-
-    <!-- ナビゲーションタブ -->
-    <div class="max-w-5xl mx-auto px-4 flex gap-1 border-t border-slate-800 overflow-x-auto">
-      <button id="tab-dashboard" onclick="switchTab('dashboard')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-emerald-400 text-emerald-400 transition">
-        トップ（未払いまとめ）
-      </button>
-      <button id="tab-events" onclick="switchTab('events')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition">
-        飲み会・イベント一覧
-      </button>
-      <button id="tab-members" onclick="switchTab('members')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition">
-        メンバー名簿
-      </button>
-    </div>
-  </header>
-
-  <!-- メインコンテンツ -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
-
-    <!-- ==================== 1. トップページ（未払いまとめ） ==================== -->
-    <section id="view-dashboard" class="space-y-6">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="bg-white rounded-xl p-5 border border-rose-200 shadow-sm relative overflow-hidden">
-          <div class="absolute right-0 top-0 w-16 h-16 bg-rose-50 rounded-bl-full -mr-2 -mt-2"></div>
-          <p class="text-xs font-semibold text-rose-600 uppercase tracking-wider">未回収の合計金額</p>
-          <p id="stat-unpaid-total" class="text-3xl font-bold text-slate-900 mt-1 tabular-nums">¥0</p>
-          <p id="stat-unpaid-count" class="text-xs text-slate-500 mt-1">未払い 0名 / 0件</p>
-        </div>
-
-        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
-          <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">回収済み金額</p>
-          <p id="stat-paid-total" class="text-3xl font-bold text-slate-900 mt-1 tabular-nums">¥0</p>
-          <p id="stat-paid-breakdown" class="text-xs text-slate-500 mt-1">現金 / PayPay / 振込</p>
-        </div>
-
-        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div>
-            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">クイック操作</p>
-            <p class="text-xs text-slate-600 mt-1">新しい飲み会の立替を記録して請求リストを作成します。</p>
-          </div>
-          <button onclick="openEventModal()" class="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-1.5">
-            <span>＋ 新しい飲み会を登録</span>
-          </button>
+          <h1 class="font-bold text-lg text-slate-900 leading-tight">幹事の立替回収トラッカー</h1>
+          <p class="text-xs text-slate-500 mt-0.5">ログインしてクラウドデータにアクセス</p>
         </div>
       </div>
 
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
-          <div>
-            <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-              未払い者リスト（人別まとめ）
-            </h2>
-            <p class="text-xs text-slate-500 mt-0.5">複数の飲み会をまたいで未払いがある場合は合算して表示されます</p>
-          </div>
-          <button onclick="copyUnpaidSummary()" class="text-xs bg-white hover:bg-slate-100 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-300 shadow-xs transition">
-            未払い一覧をテキストコピー
-          </button>
-        </div>
-
-        <div id="unpaid-list-container" class="divide-y divide-slate-100"></div>
-      </div>
-    </section>
-
-    <!-- ==================== 2. 飲み会・イベント一覧 ==================== -->
-    <section id="view-events" class="hidden space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <h2 class="font-bold text-lg text-slate-900">飲み会・イベント一覧</h2>
-          <p class="text-xs text-slate-500">日程ごとの1人あたり金額設定・支払い状況・決済手段の管理</p>
+          <label for="login-email" class="block text-xs font-semibold text-slate-700 mb-1">メールアドレス</label>
+          <input
+            type="email"
+            id="login-email"
+            required
+            autocomplete="email"
+            placeholder="you@example.com"
+            class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
         </div>
-        <button onclick="openEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg shadow-sm transition">
-          ＋ 新しい飲み会を登録
+
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1">パスワード</label>
+          <input
+            type="password"
+            id="login-password"
+            required
+            autocomplete="current-password"
+            placeholder="••••••••"
+            class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+
+        <p id="login-error-msg" class="text-xs text-rose-600 font-medium hidden"></p>
+
+        <button
+          type="submit"
+          id="login-submit-btn"
+          class="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white font-semibold text-sm py-2.5 px-4 rounded-lg shadow-sm transition"
+        >
+          ログイン
         </button>
-      </div>
-
-      <div id="events-list-container" class="space-y-4"></div>
-    </section>
-
-    <!-- ==================== 3. メンバー名簿 ==================== -->
-    <section id="view-members" class="hidden space-y-5">
-      <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
-        <h2 class="font-bold text-lg text-slate-900">メンバー登録・管理</h2>
-        <p class="text-xs text-slate-500 mt-0.5 mb-4">よく飲みに行くメンバーを登録しておくと、イベント作成時にワンクリックで追加できます。</p>
-
-        <form onsubmit="addMember(event)" class="flex flex-wrap gap-2">
-          <input type="text" id="new-member-name" required placeholder="名前（例：佐藤 健太 / Bくん）" class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          <input type="text" id="new-member-note" placeholder="メモ（例：同期・部署など任意）" class="flex-1 min-w-[180px] border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-5 py-2 rounded-lg transition">
-            メンバー追加
-          </button>
-        </form>
-      </div>
-
-      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex justify-between items-center">
-          <h3 class="font-bold text-sm text-slate-800">登録済みメンバー一覧</h3>
-          <span id="member-total-badge" class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">0名</span>
-        </div>
-        <div id="members-list-container" class="divide-y divide-slate-100"></div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- ==================== モーダル1: 飲み会・イベント新規作成 / 編集 ==================== -->
-  <div id="event-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-        <h3 id="event-modal-title" class="font-bold text-base text-slate-900">新しい飲み会・立替の登録</h3>
-        <button onclick="closeEventModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
-      </div>
-
-      <form id="event-form" onsubmit="saveEvent(event)" class="p-6 overflow-y-auto space-y-5 flex-1">
-        <input type="hidden" id="edit-event-id" />
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">日付 <span class="text-rose-500">*</span></label>
-            <input type="date" id="event-date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-700 mb-1">飲み会・イベント名 <span class="text-rose-500">*</span></label>
-            <input type="text" id="event-title" required placeholder="例：品川駅 同期飲み会（1次会）" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
-          </div>
-        </div>
-
-        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold text-slate-700">参加者と1人あたりの請求金額</span>
-            <div class="flex items-center gap-1.5">
-              <input type="number" id="bulk-amount-input" placeholder="一律金額 (円)" class="w-32 border border-slate-300 bg-white rounded-md px-2.5 py-1 text-xs tabular-nums" />
-              <button type="button" onclick="applyBulkAmount()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-2.5 py-1 rounded-md transition">
-                選択全員に反映
-              </button>
-            </div>
-          </div>
-          <p class="text-[11px] text-slate-500">チェックを入れた参加者の請求額を個別に調整できます（「お酒多め」「遅刻割引」など）。</p>
-        </div>
-
-        <div id="event-participants-selector" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
-
-        <div class="flex gap-2 pt-2 border-t border-slate-100">
-          <input type="text" id="quick-member-name" placeholder="名簿にない人をその場で追加..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          <button type="button" onclick="quickAddMemberInModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium text-xs px-3 py-1.5 rounded-lg border border-slate-300 transition">
-            ＋ 追加して選択
-          </button>
-        </div>
-
-        <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
-          <div class="text-xs text-slate-600">
-            請求合計：<span id="modal-total-preview" class="font-bold text-base text-slate-900 tabular-nums">¥0</span>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" onclick="closeEventModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">キャンセル</button>
-            <button type="submit" class="px-5 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition">保存する</button>
-          </div>
-        </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== モーダル2: 支払いステータス・決済方法記録 ==================== -->
-  <div id="payment-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-        <div>
-          <h3 class="font-bold text-base text-slate-900">支払い状況・決済方法の記録</h3>
-          <p id="pay-modal-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+  <!-- ==================== メインアプリ画面（ログイン後に表示） ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-sm">
+      <div class="max-w-5xl mx-auto px-4 min-h-[3.5rem] py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-bold text-slate-950 text-sm shrink-0">
+            ¥
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="font-bold text-base tracking-tight leading-none">幹事の立替回収トラッカー</h1>
+              <span id="sync-status-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                未ログイン
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">イベント別請求・決済方法・未払い一元管理</p>
+          </div>
         </div>
-        <button onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="pullFromCloud(true)" title="クラウドから最新データを再取得" class="text-xs bg-slate-800 hover:bg-slate-700 text-emerald-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            🔄 同期
+          </button>
+          <button onclick="exportBackup()" title="現在のデータをJSONファイルに保存" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            💾 書き出し
+          </button>
+          <label title="保存したバックアップファイルを読み込み" class="cursor-pointer text-xs bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            📂 読み込み
+            <input type="file" id="import-file-input" accept=".json" onchange="importBackup(event)" class="hidden" />
+          </label>
+          <button onclick="clearAllData()" class="text-xs bg-slate-800 hover:bg-rose-900/60 text-rose-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            全消去
+          </button>
+          <button onclick="resetSampleData()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            サンプル復元
+          </button>
+          <button onclick="handleLogout()" title="ログアウトしてローカルデータを消去" class="text-xs bg-slate-800 hover:bg-amber-900/60 text-amber-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
+            ログアウト
+          </button>
+        </div>
       </div>
 
-      <form onsubmit="savePaymentStatus(event)" class="p-5 space-y-4">
-        <input type="hidden" id="pay-event-id" />
-        <input type="hidden" id="pay-member-id" />
+      <!-- ナビゲーションタブ -->
+      <div class="max-w-5xl mx-auto px-4 flex gap-1 border-t border-slate-800 overflow-x-auto">
+        <button id="tab-dashboard" onclick="switchTab('dashboard')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-emerald-400 text-emerald-400 transition">
+          トップ（未払いまとめ）
+        </button>
+        <button id="tab-events" onclick="switchTab('events')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition">
+          飲み会・イベント一覧
+        </button>
+        <button id="tab-members" onclick="switchTab('members')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-white transition">
+          メンバー名簿
+        </button>
+      </div>
+    </header>
 
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">請求金額（円）</label>
-          <input type="number" id="pay-amount" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base font-bold tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
-        </div>
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
 
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">支払いステータス</label>
-          <div class="grid grid-cols-2 gap-2">
-            <label class="cursor-pointer">
-              <input type="radio" name="pay-status" value="unpaid" onchange="togglePaymentMethodFields()" class="peer sr-only" />
-              <div class="text-center py-2.5 px-3 rounded-lg border border-slate-300 peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 font-semibold text-sm transition">
-                未払い
-              </div>
-            </label>
-            <label class="cursor-pointer">
-              <input type="radio" name="pay-status" value="paid" onchange="togglePaymentMethodFields()" class="peer sr-only" />
-              <div class="text-center py-2.5 px-3 rounded-lg border border-slate-300 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 font-semibold text-sm transition">
-                支払い済み
-              </div>
-            </label>
+      <!-- ==================== 1. トップページ（未払いまとめ） ==================== -->
+      <section id="view-dashboard" class="space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white rounded-xl p-5 border border-rose-200 shadow-sm relative overflow-hidden">
+            <div class="absolute right-0 top-0 w-16 h-16 bg-rose-50 rounded-bl-full -mr-2 -mt-2"></div>
+            <p class="text-xs font-semibold text-rose-600 uppercase tracking-wider">未回収の合計金額</p>
+            <p id="stat-unpaid-total" class="text-3xl font-bold text-slate-900 mt-1 tabular-nums">¥0</p>
+            <p id="stat-unpaid-count" class="text-xs text-slate-500 mt-1">未払い 0名 / 0件</p>
+          </div>
+
+          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">回収済み金額</p>
+            <p id="stat-paid-total" class="text-3xl font-bold text-slate-900 mt-1 tabular-nums">¥0</p>
+            <p id="stat-paid-breakdown" class="text-xs text-slate-500 mt-1">現金 / PayPay / 振込</p>
+          </div>
+
+          <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">クイック操作</p>
+              <p class="text-xs text-slate-600 mt-1">新しい飲み会の立替を記録して請求リストを作成します。</p>
+            </div>
+            <button onclick="openEventModal()" class="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-1.5">
+              <span>＋ 新しい飲み会を登録</span>
+            </button>
           </div>
         </div>
 
-        <div id="payment-method-section" class="space-y-3 pt-1">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+            <div>
+              <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                未払い者リスト（人別まとめ）
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">複数の飲み会をまたいで未払いがある場合は合算して表示されます</p>
+            </div>
+            <button onclick="copyUnpaidSummary()" class="text-xs bg-white hover:bg-slate-100 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-300 shadow-xs transition">
+              未払い一覧をテキストコピー
+            </button>
+          </div>
+
+          <div id="unpaid-list-container" class="divide-y divide-slate-100"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. 飲み会・イベント一覧 ==================== -->
+      <section id="view-events" class="hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">受け取った決済方法</label>
-            <div class="grid grid-cols-3 gap-2">
-              <label class="cursor-pointer">
-                <input type="radio" name="pay-method" value="現金" onchange="toggleBankInput()" class="peer sr-only" />
-                <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white text-xs font-semibold transition">
-                  💴 現金
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="pay-method" value="PayPay" onchange="toggleBankInput()" class="peer sr-only" />
-                <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-rose-600 peer-checked:bg-rose-600 peer-checked:text-white text-xs font-semibold transition">
-                  📱 PayPay
-                </div>
-              </label>
-              <label class="cursor-pointer">
-                <input type="radio" name="pay-method" value="振込" onchange="toggleBankInput()" class="peer sr-only" />
-                <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white text-xs font-semibold transition">
-                  🏦 振込
-                </div>
-              </label>
-            </div>
+            <h2 class="font-bold text-lg text-slate-900">飲み会・イベント一覧</h2>
+            <p class="text-xs text-slate-500">日程ごとの1人あたり金額設定・支払い状況・決済手段の管理</p>
           </div>
-
-          <div id="bank-name-wrapper" class="hidden bg-blue-50/70 p-3 rounded-lg border border-blue-200 space-y-2">
-            <label class="block text-xs font-semibold text-blue-900">どの銀行へ振込されたか（銀行名）</label>
-            <input type="text" id="pay-bank-name" placeholder="例：三井住友銀行 / 楽天銀行 / 住信SBI" class="w-full bg-white border border-blue-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <div class="flex flex-wrap gap-1.5 pt-0.5">
-              <button type="button" onclick="setBankPreset('三井住友銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">三井住友銀行</button>
-              <button type="button" onclick="setBankPreset('三菱UFJ銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">三菱UFJ銀行</button>
-              <button type="button" onclick="setBankPreset('みずほ銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">みずほ銀行</button>
-              <button type="button" onclick="setBankPreset('楽天銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">楽天銀行</button>
-              <button type="button" onclick="setBankPreset('住信SBIネット銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">住信SBI</button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">受領日</label>
-              <input type="date" id="pay-paid-date" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">メモ（任意）</label>
-              <input type="text" id="pay-note" placeholder="例：お釣り渡し済" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
-            </div>
-          </div>
+          <button onclick="openEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg shadow-sm transition">
+            ＋ 新しい飲み会を登録
+          </button>
         </div>
 
-        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
-          <button type="button" onclick="closePaymentModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
-          <button type="submit" class="px-5 py-2 text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg">更新する</button>
+        <div id="events-list-container" class="space-y-4"></div>
+      </section>
+
+      <!-- ==================== 3. メンバー名簿 ==================== -->
+      <section id="view-members" class="hidden space-y-5">
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+          <h2 class="font-bold text-lg text-slate-900">メンバー登録・管理</h2>
+          <p class="text-xs text-slate-500 mt-0.5 mb-4">よく飲みに行くメンバーを登録しておくと、イベント作成時にワンクリックで追加できます。</p>
+
+          <form onsubmit="addMember(event)" class="flex flex-wrap gap-2">
+            <input type="text" id="new-member-name" required placeholder="名前（例：佐藤 健太 / Bくん）" class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="text" id="new-member-note" placeholder="メモ（例：同期・部署など任意）" class="flex-1 min-w-[180px] border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm px-5 py-2 rounded-lg transition">
+              メンバー追加
+            </button>
+          </form>
         </div>
-      </form>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex justify-between items-center">
+            <h3 class="font-bold text-sm text-slate-800">登録済みメンバー一覧</h3>
+            <span id="member-total-badge" class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-medium">0名</span>
+          </div>
+          <div id="members-list-container" class="divide-y divide-slate-100"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ==================== モーダル1: 飲み会・イベント新規作成 / 編集 ==================== -->
+    <div id="event-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h3 id="event-modal-title" class="font-bold text-base text-slate-900">新しい飲み会・立替の登録</h3>
+          <button onclick="closeEventModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        </div>
+
+        <form id="event-form" onsubmit="saveEvent(event)" class="p-6 overflow-y-auto space-y-5 flex-1">
+          <input type="hidden" id="edit-event-id" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">日付 <span class="text-rose-500">*</span></label>
+              <input type="date" id="event-date" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">飲み会・イベント名 <span class="text-rose-500">*</span></label>
+              <input type="text" id="event-title" required placeholder="例：品川駅 同期飲み会（1次会）" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700">参加者と1人あたりの請求金額</span>
+              <div class="flex items-center gap-1.5">
+                <input type="number" id="bulk-amount-input" placeholder="一律金額 (円)" class="w-32 border border-slate-300 bg-white rounded-md px-2.5 py-1 text-xs tabular-nums" />
+                <button type="button" onclick="applyBulkAmount()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs px-2.5 py-1 rounded-md transition">
+                  選択全員に反映
+                </button>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">チェックを入れた参加者の請求額を個別に調整できます（「お酒多め」「遅刻割引」など）。</p>
+          </div>
+
+          <div id="event-participants-selector" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+
+          <div class="flex gap-2 pt-2 border-t border-slate-100">
+            <input type="text" id="quick-member-name" placeholder="名簿にない人をその場で追加..." class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="button" onclick="quickAddMemberInModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium text-xs px-3 py-1.5 rounded-lg border border-slate-300 transition">
+              ＋ 追加して選択
+            </button>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
+            <div class="text-xs text-slate-600">
+              請求合計：<span id="modal-total-preview" class="font-bold text-base text-slate-900 tabular-nums">¥0</span>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="closeEventModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">キャンセル</button>
+              <button type="submit" class="px-5 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition">保存する</button>
+            </div>
+          </div>
+        </form>
+      </div>
     </div>
+
+    <!-- ==================== モーダル2: 支払いステータス・決済方法記録 ==================== -->
+    <div id="payment-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div>
+            <h3 class="font-bold text-base text-slate-900">支払い状況・決済方法の記録</h3>
+            <p id="pay-modal-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <button onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
+        </div>
+
+        <form onsubmit="savePaymentStatus(event)" class="p-5 space-y-4">
+          <input type="hidden" id="pay-event-id" />
+          <input type="hidden" id="pay-member-id" />
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">請求金額（円）</label>
+            <input type="number" id="pay-amount" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base font-bold tabular-nums focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">支払いステータス</label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="pay-status" value="unpaid" onchange="togglePaymentMethodFields()" class="peer sr-only" />
+                <div class="text-center py-2.5 px-3 rounded-lg border border-slate-300 peer-checked:border-rose-500 peer-checked:bg-rose-50 peer-checked:text-rose-700 font-semibold text-sm transition">
+                  未払い
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="pay-status" value="paid" onchange="togglePaymentMethodFields()" class="peer sr-only" />
+                <div class="text-center py-2.5 px-3 rounded-lg border border-slate-300 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 font-semibold text-sm transition">
+                  支払い済み
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div id="payment-method-section" class="space-y-3 pt-1">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">受け取った決済方法</label>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="cursor-pointer">
+                  <input type="radio" name="pay-method" value="現金" onchange="toggleBankInput()" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white text-xs font-semibold transition">
+                    💴 現金
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="pay-method" value="PayPay" onchange="toggleBankInput()" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-rose-600 peer-checked:bg-rose-600 peer-checked:text-white text-xs font-semibold transition">
+                    📱 PayPay
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="pay-method" value="振込" onchange="toggleBankInput()" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-lg border border-slate-300 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white text-xs font-semibold transition">
+                    🏦 振込
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div id="bank-name-wrapper" class="hidden bg-blue-50/70 p-3 rounded-lg border border-blue-200 space-y-2">
+              <label class="block text-xs font-semibold text-blue-900">どの銀行へ振込されたか（銀行名）</label>
+              <input type="text" id="pay-bank-name" placeholder="例：三井住友銀行 / 楽天銀行 / 住信SBI" class="w-full bg-white border border-blue-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <div class="flex flex-wrap gap-1.5 pt-0.5">
+                <button type="button" onclick="setBankPreset('三井住友銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">三井住友銀行</button>
+                <button type="button" onclick="setBankPreset('三菱UFJ銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">三菱UFJ銀行</button>
+                <button type="button" onclick="setBankPreset('みずほ銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">みずほ銀行</button>
+                <button type="button" onclick="setBankPreset('楽天銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">楽天銀行</button>
+                <button type="button" onclick="setBankPreset('住信SBIネット銀行')" class="text-[11px] bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">住信SBI</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">受領日</label>
+                <input type="date" id="pay-paid-date" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">メモ（任意）</label>
+                <input type="text" id="pay-note" placeholder="例：お釣り渡し済" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+            <button type="button" onclick="closePaymentModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
+            <button type="submit" class="px-5 py-2 text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg">更新する</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
   </div>
 
   <!-- トースト通知 -->
@@ -365,8 +424,101 @@
       ]
     };
 
-    let state = loadLocalState();
-    updateSyncBadge(isSupabaseConfigured ? 'クラウド同期中' : 'ローカル保存モード');
+    let currentSession = null;
+    let state = { members: [], events: [] };
+
+    function isAuthenticated() {
+      return Boolean(currentSession && currentSession.user);
+    }
+
+    function setAuthScreenVisible(showLogin) {
+      const authScreen = document.getElementById('auth-screen');
+      const appShell = document.getElementById('app-shell');
+      if (showLogin) {
+        authScreen.classList.remove('hidden');
+        appShell.classList.add('hidden');
+      } else {
+        authScreen.classList.add('hidden');
+        appShell.classList.remove('hidden');
+      }
+    }
+
+    function setLoginError(message = '') {
+      const el = document.getElementById('login-error-msg');
+      if (!el) return;
+      if (message) {
+        el.textContent = message;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      setLoginError('');
+
+      if (!supabaseClient) {
+        setLoginError('Supabase設定が正しくありません。');
+        return;
+      }
+
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const submitBtn = document.getElementById('login-submit-btn');
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'ログイン中...';
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'ログイン';
+
+      if (error) {
+        setLoginError('メールアドレスまたはパスワードが正しくありません。');
+        return;
+      }
+
+      currentSession = data.session;
+      document.getElementById('login-password').value = '';
+      await applyAuthenticatedSession(data.session, true);
+    }
+
+    async function handleLogout() {
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      clearSessionAndCache();
+      setAuthScreenVisible(true);
+      showToast('ログアウトしました');
+    }
+
+    function clearSessionAndCache() {
+      currentSession = null;
+      localStorage.removeItem(STORAGE_KEY);
+      state = { members: [], events: [] };
+      updateSyncBadge('未ログイン');
+    }
+
+    async function applyAuthenticatedSession(session, notifySync = false) {
+      if (!session || !session.user) {
+        clearSessionAndCache();
+        setAuthScreenVisible(true);
+        return;
+      }
+
+      currentSession = session;
+      setAuthScreenVisible(false);
+      state = loadLocalState();
+      renderAll();
+      updateSyncBadge(isSupabaseConfigured ? 'クラウド同期中' : 'ローカル保存モード');
+
+      if (isSupabaseConfigured) {
+        await pullFromCloud(notifySync);
+      }
+    }
 
     function loadLocalState() {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -386,13 +538,13 @@
       badge.textContent = text;
       badge.className = isError
         ? 'text-[10px] px-2 py-0.5 rounded-full bg-rose-900/80 text-rose-200 border border-rose-700'
-        : isSupabaseConfigured
+        : isSupabaseConfigured && isAuthenticated()
           ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700'
           : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
     }
 
     async function pullFromCloud(notify = false) {
-      if (!supabaseClient) return;
+      if (!supabaseClient || !isAuthenticated()) return;
       updateSyncBadge('同期中...');
       const { data, error } = await supabaseClient
         .from('kanji_tracker_state')
@@ -423,7 +575,7 @@
     }
 
     async function pushToCloud(nextState) {
-      if (!supabaseClient) return;
+      if (!supabaseClient || !isAuthenticated()) return;
       updateSyncBadge('保存中...');
       const { error } = await supabaseClient
         .from('kanji_tracker_state')
@@ -443,6 +595,7 @@
     }
 
     async function saveState() {
+      if (!isAuthenticated()) return;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
       await pushToCloud(state);
@@ -1077,10 +1230,35 @@
       return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
 
-    renderAll();
-    if (isSupabaseConfigured) {
-      pullFromCloud(false);
+    async function initApp() {
+      if (!supabaseClient) {
+        clearSessionAndCache();
+        setAuthScreenVisible(true);
+        return;
+      }
+
+      supabaseClient.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'SIGNED_OUT' || !session) {
+          clearSessionAndCache();
+          setAuthScreenVisible(true);
+        } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          currentSession = session;
+          setAuthScreenVisible(false);
+          updateSyncBadge('クラウド同期済');
+        }
+      });
+
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error || !data?.session) {
+        clearSessionAndCache();
+        setAuthScreenVisible(true);
+        return;
+      }
+
+      await applyAuthenticatedSession(data.session, false);
     }
+
+    initApp();
   </script>
 </body>
 </html>
