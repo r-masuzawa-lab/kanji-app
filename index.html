@@ -318,18 +318,16 @@
   </div>
 
   <script>
-    // ▼▼▼ あなたのProject URLは入力済みです。下のAPIキーだけ貼り付けてください ▼▼▼
     const SUPABASE_URL = 'https://gwpkrxoqdgjcdppbxsvm.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_2yi-vVQnQJkIefti071B5g_WSA2L9bL';
     const RECORD_ID = 'default';
-    // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
     const STORAGE_KEY = 'kanji_settlement_tracker_v2';
     const isSupabaseConfigured =
       SUPABASE_URL &&
       SUPABASE_ANON_KEY &&
       !SUPABASE_URL.includes('YOUR_SUPABASE_URL') &&
-      !SUPABASE_ANON_KEY.includes('sb_publishable_2yi-vVQnQJkIefti071B5g_WSA2L9bL');
+      !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY');
 
     const supabaseClient = isSupabaseConfigured
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
