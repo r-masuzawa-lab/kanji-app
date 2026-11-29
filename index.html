@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>幹事の立替・回収トラッカー</title>
+  <title>幹事ポータル by まっすー</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -29,7 +29,7 @@
           ¥
         </div>
         <div>
-          <h1 class="font-bold text-lg text-slate-900 leading-tight">幹事の立替回収トラッカー</h1>
+          <h1 class="font-bold text-lg text-slate-900 leading-tight">幹事ポータル by まっすー</h1>
           <p class="text-xs text-slate-500 mt-0.5">サインインしてクラウドデータにアクセス</p>
         </div>
       </div>
@@ -84,12 +84,12 @@
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h1 class="font-bold text-base tracking-tight leading-none">幹事の立替回収トラッカー</h1>
+              <h1 class="font-bold text-base tracking-tight leading-none">幹事ポータル by まっすー</h1>
               <span id="sync-status-badge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
                 未ログイン
               </span>
             </div>
-            <p class="text-[11px] text-slate-400 mt-0.5">イベント別請求・決済手段・未払い管理</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">立替・回収・決済手段の一元管理</p>
           </div>
         </div>
 
@@ -104,9 +104,6 @@
             読み込み
             <input type="file" id="import-file-input" accept=".json" onchange="importBackup(event)" class="hidden" />
           </label>
-          <button onclick="resetSampleData()" class="text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
-            サンプル復元
-          </button>
           <button onclick="clearAllData()" class="text-xs font-medium bg-slate-800 hover:bg-rose-950 text-rose-300 px-2.5 py-1.5 rounded-md border border-slate-700 transition">
             全消去
           </button>
@@ -166,7 +163,7 @@
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+          <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
             <div>
               <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-rose-500"></span>
@@ -174,9 +171,18 @@
               </h2>
               <p class="text-xs text-slate-500 mt-0.5">複数イベントの未払い分を合算して表示します</p>
             </div>
-            <button onclick="copyUnpaidSummary()" class="text-xs bg-white hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-300 transition">
-              一覧をテキストコピー
-            </button>
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                id="unpaid-search-input"
+                oninput="renderDashboard()"
+                placeholder="名前で絞り込み..."
+                class="w-36 sm:w-44 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button onclick="copyUnpaidSummary()" class="text-xs bg-white hover:bg-slate-50 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-300 transition">
+                一覧をテキストコピー
+              </button>
+            </div>
           </div>
 
           <div id="unpaid-list-container" class="divide-y divide-slate-100"></div>
@@ -190,9 +196,18 @@
             <h2 class="font-bold text-lg text-slate-900">イベント一覧</h2>
             <p class="text-xs text-slate-500">日程ごとの請求額・回収状況・決済手段の管理</p>
           </div>
-          <button onclick="openEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg transition">
-            ＋ 新しい飲み会を登録
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              id="filter-unpaid-events-btn"
+              onclick="toggleUnpaidEventsFilter()"
+              class="text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-2 rounded-lg transition"
+            >
+              未払いありのみ
+            </button>
+            <button onclick="openEventModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2 px-4 rounded-lg transition">
+              ＋ 新しい飲み会を登録
+            </button>
+          </div>
         </div>
 
         <div id="events-list-container" class="space-y-4"></div>
@@ -225,7 +240,7 @@
     </main>
 
     <!-- ==================== モーダル1: 飲み会・イベント新規作成 / 編集 ==================== -->
-    <div id="event-modal" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
+    <div id="event-modal" onclick="handleBackdropClose(event, 'event-modal', closeEventModal)" class="fixed inset-0 bg-slate-900/60 z-40 hidden flex items-center justify-center p-4">
       <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden border border-slate-200">
         <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
           <h3 id="event-modal-title" class="font-bold text-base text-slate-900">新しい飲み会・立替の登録</h3>
@@ -282,7 +297,7 @@
     </div>
 
     <!-- ==================== モーダル2: 支払いステータス・決済方法記録 ==================== -->
-    <div id="payment-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden flex items-center justify-center p-4">
+    <div id="payment-modal" onclick="handleBackdropClose(event, 'payment-modal', closePaymentModal)" class="fixed inset-0 bg-slate-900/60 z-50 hidden flex items-center justify-center p-4">
       <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden border border-slate-200">
         <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
           <div>
@@ -388,7 +403,7 @@
     const SUPABASE_URL = 'https://gwpkrxoqdgjcdppbxsvm.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_2yi-vVQnQJkIefti071B5g_WSA2L9bL';
 
-    const STORAGE_KEY_PREFIX = 'kanji_settlement_tracker_v3_';
+    const STORAGE_KEY_PREFIX = 'kanji_portal_state_v1_';
     const isSupabaseConfigured =
       SUPABASE_URL &&
       SUPABASE_ANON_KEY &&
@@ -399,36 +414,9 @@
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
 
-    const SAMPLE_DATA = {
-      members: [
-        { id: 'm1', name: '佐藤 健太', note: '同期・営業' },
-        { id: 'm2', name: '鈴木 翔太', note: '同期・SE' },
-        { id: 'm3', name: '高橋 美咲', note: '同期・企画' },
-        { id: 'm4', name: '田中 大輔', note: '大学友人' },
-        { id: 'm5', name: '伊藤 拓海', note: '大学友人' }
-      ],
-      events: [
-        {
-          id: 'e1',
-          date: '2026-11-20',
-          title: '品川 同期金曜飲み会（1次会）',
-          participants: [
-            { memberId: 'm1', amount: 5500, paid: true, method: 'PayPay', bankName: '', paidDate: '2026-11-21', note: '' },
-            { memberId: 'm2', amount: 5500, paid: false, method: '', bankName: '', paidDate: '', note: '' },
-            { memberId: 'm3', amount: 4500, paid: true, method: '振込', bankName: '三井住友銀行', paidDate: '2026-11-24', note: 'ソフトドリンク割' }
-          ]
-        },
-        {
-          id: 'e2',
-          date: '2026-11-14',
-          title: '横浜 大学メンバー集まり',
-          participants: [
-            { memberId: 'm2', amount: 6000, paid: false, method: '', bankName: '', paidDate: '', note: '' },
-            { memberId: 'm4', amount: 6000, paid: true, method: '現金', bankName: '', paidDate: '2026-11-14', note: '当日手渡し' },
-            { memberId: 'm5', amount: 6000, paid: false, method: '', bankName: '', paidDate: '', note: '' }
-          ]
-        }
-      ]
+    const EMPTY_DATA = {
+      members: [],
+      events: []
     };
 
     const METHOD_STYLES = {
@@ -439,6 +427,9 @@
 
     let currentSession = null;
     let state = { members: [], events: [] };
+    const collapsedEventIds = new Set();
+    const expandedPaidEventIds = new Set();
+    let onlyUnpaidEvents = false;
 
     function getUserId() {
       return currentSession?.user?.id || null;
@@ -524,6 +515,9 @@
       }
       currentSession = null;
       state = { members: [], events: [] };
+      collapsedEventIds.clear();
+      expandedPaidEventIds.clear();
+      onlyUnpaidEvents = false;
       updateSyncBadge('未ログイン');
     }
 
@@ -557,7 +551,7 @@
           }
         }
       }
-      return JSON.parse(JSON.stringify(SAMPLE_DATA));
+      return JSON.parse(JSON.stringify(EMPTY_DATA));
     }
 
     function saveLocalState(nextState) {
@@ -638,16 +632,11 @@
       await pushToCloud(state);
     }
 
-    function resetSampleData() {
-      if (!confirm('サンプルデータにリセットしますか？（現在のデータは上書きされます）')) return;
-      state = JSON.parse(JSON.stringify(SAMPLE_DATA));
-      saveState();
-      showToast('サンプルデータを復元しました');
-    }
-
     function clearAllData() {
-      if (!confirm('すべてのメンバーと飲み会データを消去して空の状態にしますか？')) return;
+      if (!confirm('すべてのメンバーとイベントデータを消去して空の状態にしますか？')) return;
       state = { members: [], events: [] };
+      collapsedEventIds.clear();
+      expandedPaidEventIds.clear();
       saveState();
       showToast('データをすべて消去しました');
     }
@@ -659,7 +648,7 @@
       const a = document.createElement('a');
       const today = new Date().toISOString().split('T')[0];
       a.href = url;
-      a.download = `kanji_backup_${today}.json`;
+      a.download = `kanji_portal_backup_${today}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('バックアップファイルを保存しました');
@@ -685,6 +674,43 @@
         event.target.value = '';
       };
       reader.readAsText(file);
+    }
+
+    function isEventCollapsed(ev, isAllPaid) {
+      if (isAllPaid) {
+        return !expandedPaidEventIds.has(ev.id);
+      }
+      return collapsedEventIds.has(ev.id);
+    }
+
+    function toggleEventCollapse(eventId, isAllPaid) {
+      if (isAllPaid) {
+        if (expandedPaidEventIds.has(eventId)) {
+          expandedPaidEventIds.delete(eventId);
+        } else {
+          expandedPaidEventIds.add(eventId);
+        }
+      } else {
+        if (collapsedEventIds.has(eventId)) {
+          collapsedEventIds.delete(eventId);
+        } else {
+          collapsedEventIds.add(eventId);
+        }
+      }
+      renderEvents();
+    }
+
+    function toggleUnpaidEventsFilter() {
+      onlyUnpaidEvents = !onlyUnpaidEvents;
+      const btn = document.getElementById('filter-unpaid-events-btn');
+      if (onlyUnpaidEvents) {
+        btn.className = 'text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-300 px-3 py-2 rounded-lg transition';
+        btn.textContent = '未払いありのみ（ON）';
+      } else {
+        btn.className = 'text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-2 rounded-lg transition';
+        btn.textContent = '未払いありのみ';
+      }
+      renderEvents();
     }
 
     function formatYen(num) {
@@ -765,22 +791,28 @@
         });
       });
 
-      const unpaidPeopleList = Object.values(unpaidByMember).sort((a, b) => b.total - a.total);
+      const query = (document.getElementById('unpaid-search-input')?.value || '').trim().toLowerCase();
+      const allUnpaidPeople = Object.values(unpaidByMember).sort((a, b) => b.total - a.total);
+      const unpaidPeopleList = query
+        ? allUnpaidPeople.filter(person => person.name.toLowerCase().includes(query))
+        : allUnpaidPeople;
 
       document.getElementById('stat-unpaid-total').textContent = formatYen(unpaidTotal);
-      document.getElementById('stat-unpaid-count').textContent = `未払い ${unpaidPeopleList.length}名（計 ${unpaidRecordCount}件）`;
+      document.getElementById('stat-unpaid-count').textContent = `未払い ${allUnpaidPeople.length}名（計 ${unpaidRecordCount}件）`;
       document.getElementById('stat-paid-total').textContent = formatYen(paidTotal);
       document.getElementById('stat-paid-breakdown').textContent =
         `現金 ${formatYen(methodTotals['現金'])} / PayPay ${formatYen(methodTotals['PayPay'])} / 振込 ${formatYen(methodTotals['振込'])}`;
 
       const container = document.getElementById('unpaid-list-container');
       if (unpaidPeopleList.length === 0) {
-        container.innerHTML = `
-          <div class="p-10 text-center">
-            <p class="text-emerald-700 font-bold text-base">未払いの人はいません</p>
-            <p class="text-xs text-slate-500 mt-1">「＋ 新しい飲み会を登録」から立替記録を追加できます。</p>
-          </div>
-        `;
+        container.innerHTML = query
+          ? `<div class="p-8 text-center text-xs text-slate-500">「${escapeHtml(query)}」に一致する未払い者はいません。</div>`
+          : `
+            <div class="p-10 text-center">
+              <p class="text-emerald-700 font-bold text-base">未払いの人はいません</p>
+              <p class="text-xs text-slate-500 mt-1">「＋ 新しい飲み会を登録」から立替記録を追加できます。</p>
+            </div>
+          `;
         return;
       }
 
@@ -829,17 +861,28 @@
         return;
       }
 
-      const sortedEvents = [...state.events].sort((a, b) => b.date.localeCompare(a.date));
+      const sortedEvents = [...state.events]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .filter(ev => {
+          if (!onlyUnpaidEvents) return true;
+          return ev.participants.some(p => !p.paid);
+        });
+
+      if (sortedEvents.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-sm text-slate-500">未払いがあるイベントはありません。</div>`;
+        return;
+      }
 
       container.innerHTML = sortedEvents.map(ev => {
         const totalAmount = ev.participants.reduce((sum, p) => sum + Number(p.amount), 0);
         const paidCount = ev.participants.filter(p => p.paid).length;
         const totalCount = ev.participants.length;
         const isAllPaid = totalCount > 0 && paidCount === totalCount;
+        const isCollapsed = isEventCollapsed(ev, isAllPaid);
 
         return `
           <div class="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+            <div class="px-5 py-4 ${isCollapsed ? '' : 'border-b border-slate-200'} bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-mono bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded">${ev.date}</span>
@@ -857,6 +900,9 @@
                   <p class="text-lg font-bold text-slate-900 tabular-nums">${formatYen(totalAmount)}</p>
                 </div>
                 <div class="flex gap-1.5">
+                  <button onclick="toggleEventCollapse('${ev.id}', ${isAllPaid})" class="text-xs font-medium bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 px-2.5 py-1.5 rounded-lg transition">
+                    ${isCollapsed ? '展開' : '折りたたむ'}
+                  </button>
                   <button onclick="openEventModal('${ev.id}')" class="text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg transition">
                     編集
                   </button>
@@ -867,45 +913,47 @@
               </div>
             </div>
 
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr class="border-b border-slate-200 text-[11px] text-slate-500 bg-slate-50/40">
-                    <th class="py-2.5 px-5 font-semibold">参加者</th>
-                    <th class="py-2.5 px-4 font-semibold text-right">請求額</th>
-                    <th class="py-2.5 px-4 font-semibold">状況</th>
-                    <th class="py-2.5 px-4 font-semibold">決済手段・振込先</th>
-                    <th class="py-2.5 px-5 font-semibold text-right">操作</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${ev.participants.map(p => `
-                    <tr class="hover:bg-slate-50/60">
-                      <td class="py-3 px-5 font-medium text-slate-900">
-                        ${escapeHtml(getMemberName(p.memberId))}
-                        ${p.note ? `<span class="block text-[11px] text-slate-400 font-normal">${escapeHtml(p.note)}</span>` : ''}
-                      </td>
-                      <td class="py-3 px-4 text-right font-bold tabular-nums text-slate-900">${formatYen(p.amount)}</td>
-                      <td class="py-3 px-4">
-                        ${p.paid
-                          ? `<span class="inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">支払済</span>`
-                          : `<span class="inline-flex items-center text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">未払い</span>`
-                        }
-                      </td>
-                      <td class="py-3 px-4">
-                        ${renderMethodBadge(p)}
-                        ${p.paid && p.paidDate ? `<span class="text-[11px] text-slate-400 ml-1.5 tabular-nums">${p.paidDate}</span>` : ''}
-                      </td>
-                      <td class="py-3 px-5 text-right">
-                        <button onclick="openPaymentModal('${ev.id}', '${p.memberId}')" class="text-xs font-medium ${p.paid ? 'text-slate-600 hover:text-slate-900 underline' : 'bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded'} transition">
-                          ${p.paid ? '変更' : '受領記録'}
-                        </button>
-                      </td>
+            ${isCollapsed ? '' : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-[11px] text-slate-500 bg-slate-50/40">
+                      <th class="py-2.5 px-5 font-semibold">参加者</th>
+                      <th class="py-2.5 px-4 font-semibold text-right">請求額</th>
+                      <th class="py-2.5 px-4 font-semibold">状況</th>
+                      <th class="py-2.5 px-4 font-semibold">決済手段・振込先</th>
+                      <th class="py-2.5 px-5 font-semibold text-right">操作</th>
                     </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${ev.participants.map(p => `
+                      <tr class="hover:bg-slate-50/60">
+                        <td class="py-3 px-5 font-medium text-slate-900">
+                          ${escapeHtml(getMemberName(p.memberId))}
+                          ${p.note ? `<span class="block text-[11px] text-slate-400 font-normal">${escapeHtml(p.note)}</span>` : ''}
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold tabular-nums text-slate-900">${formatYen(p.amount)}</td>
+                        <td class="py-3 px-4">
+                          ${p.paid
+                            ? `<span class="inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">支払済</span>`
+                            : `<span class="inline-flex items-center text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">未払い</span>`
+                          }
+                        </td>
+                        <td class="py-3 px-4">
+                          ${renderMethodBadge(p)}
+                          ${p.paid && p.paidDate ? `<span class="text-[11px] text-slate-400 ml-1.5 tabular-nums">${p.paidDate}</span>` : ''}
+                        </td>
+                        <td class="py-3 px-5 text-right">
+                          <button onclick="openPaymentModal('${ev.id}', '${p.memberId}')" class="text-xs font-medium ${p.paid ? 'text-slate-600 hover:text-slate-900 underline' : 'bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded'} transition">
+                            ${p.paid ? '変更' : '受領記録'}
+                          </button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
           </div>
         `;
       }).join('');
@@ -1141,12 +1189,14 @@
 
       saveState();
       closeEventModal();
-      showToast('飲み会データを保存しました');
+      showToast('イベントデータを保存しました');
     }
 
     function deleteEvent(id) {
-      if (!confirm('この飲み会データを削除しますか？')) return;
+      if (!confirm('このイベントデータを削除しますか？')) return;
       state.events = state.events.filter(e => e.id !== id);
+      collapsedEventIds.delete(id);
+      expandedPaidEventIds.delete(id);
       saveState();
       showToast('削除しました');
     }
@@ -1180,6 +1230,12 @@
 
     function closePaymentModal() {
       document.getElementById('payment-modal').classList.add('hidden');
+    }
+
+    function handleBackdropClose(e, modalId, closeFn) {
+      if (e.target && e.target.id === modalId) {
+        closeFn();
+      }
     }
 
     function togglePaymentMethodFields() {
@@ -1240,7 +1296,7 @@
         return;
       }
 
-      const lines = ['【立替精算のお願い】', '以下の飲み会分の精算をお願いします。', ''];
+      const lines = ['【立替精算のお願い】', '以下のイベント分の精算をお願いします。', ''];
       list.forEach(person => {
         lines.push(`■ ${person.name} さん：合計 ${person.total.toLocaleString()}円`);
         lines.push(...person.details);
@@ -1263,6 +1319,13 @@
       if (!str) return '';
       return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closePaymentModal();
+        closeEventModal();
+      }
+    });
 
     async function initApp() {
       if (!supabaseClient) {
